@@ -86,7 +86,6 @@ def reorder_top_list_with_prev(prev_sat_id, top_list, topk=30):
         top_list = list(top_list)
 
     idx_prev = next((i for i, sat in enumerate(top_list) if sat[0] == prev_sat_id), None)
-    print(f"\nidx_prev\n{idx_prev}\n")
     new_top_list = []
 
     if idx_prev is not None:
@@ -98,7 +97,7 @@ def reorder_top_list_with_prev(prev_sat_id, top_list, topk=30):
                 new_top_list.append(sat)
     else:
         # thêm prev vào đầu với giá trị 0
-        new_top_list.append((prev_sat_id, 0, 0.0, 0, 0.0,(0,0,0)))
+        new_top_list.append((prev_sat_id, 0, 0.0, 0, 0.0))
         new_top_list.extend(top_list)
 
     # cắt xuống topk
@@ -124,20 +123,19 @@ def build_observation_hap( results_per_step, cfso_uav_list, prev_sat_id=None, to
         top_list: list of satellite 
         feasible: list of satellite that provided cfso to hap > total cfso required by UAV
     """
-    top_list = results_per_step.copy()
+    top_list = results_per_step
     # print(f"top list before reorder\n{top_list}")
     top_list = reorder_top_list_with_prev(prev_sat_id, top_list, topk=topk)
     # print(f"top list after reorder\n{top_list}")
     
     vt_vec = np.zeros(topk, dtype=float)
     cfso_vec = np.zeros(topk, dtype=float)
-    
-    for i, (sat_name, elev, vt, slant, c_fso, coords) in enumerate(top_list[:topk]):
+    for i, (sat_name, elev, vt, slant, c_fso) in enumerate(top_list[:topk]):
         vt_vec[i] = vt / 150.0
         cfso_vec[i] = c_fso
 
     # Chuyển cfso_uav_list thành numpy array (trường hợp chỉ có 1 UAV)
-    cfso_uav_vec = np.array(cfso_uav_list, dtype=float)
+    cfso_uav_vec = np.array(cfso_uav_list.cpu(), dtype=float)
     
     # --- Kiểm tra feasibility ---
     total_uav_demand = np.sum(cfso_uav_vec)

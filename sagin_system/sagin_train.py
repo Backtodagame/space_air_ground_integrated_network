@@ -19,14 +19,26 @@ from network_models.Parameters import *
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
+DEBUG = True  # Đổi thành False khi bạn muốn chạy huấn luyện thật (2000 episodes)
+
+# --- THIẾT LẬP THAM SỐ ĐỘNG ---
+if DEBUG:
+    n_episodes = 5         # Chỉ chạy 5 tập
+    n_steps = 50           # Rút ngắn thời gian mô phỏng mỗi tập
+    save_interval = 2      # In log và lưu model mỗi 2 tập
+    window_smooth = 2      # Cửa sổ làm mượt biểu đồ nhỏ lại
+else:
+    n_episodes = 2001      # Huấn luyện toàn thời gian
+    n_steps = 300
+    save_interval = 500    # In log và lưu model mỗi 500 tập
+    window_smooth = 50
+
 action_size = 5
 STEP  = 20 
 batch_size = 64
 gamma = 0.99 # discounted factor
 epsilon_start = 1.0
 epsilon_min = 0.05
-n_episodes = 2001
-n_steps = 300
 n_steps_test=1000
 exploration_time = 1/6 
 epsilon_decay  = (epsilon_start - epsilon_min) / (exploration_time * n_episodes * n_steps)  
@@ -63,7 +75,7 @@ def train(device=device):
 
     for episode in trange(n_episodes):
         cloud_map = cloud_model.torch_get_full_cloud() # tensor ([1600, 12800])
-        user_pos = user_model.simulate_user_mobility(n_users,n_steps)
+        user_pos = user_model.simulate_user_mobility(n_users,n_steps+1)
         
         uav_pos = torch.randint(0,map_maximum_xy_axis, (n_uavs, 3),dtype=torch.float32, device=device )
         uav_pos[:,2] = uav_z
@@ -102,7 +114,7 @@ def train(device=device):
             if action_idx is None or action_idx < 0 or action_idx >=len(top_list):
                 sat_name, elev, vt, slant, c_fso = None, 0, 0, 0, 0
             else:
-                sat_name, elev, vt, slant, c_fso, _ = top_list[action_idx]
+                sat_name, elev, vt, slant, c_fso= top_list[action_idx]
 
             sat_info = {'sat_name': sat_name, 'elev': elev, 'vt': vt, 'slant': slant, 'c_fso': c_fso}
             U_sum = torch.sum(C_FSO_UAV_before)
@@ -151,7 +163,7 @@ def train(device=device):
                 n_valid_next
             )
             for i in range(n_uavs):
-                replay_buffers_uav[i].push((obs_uav[i].detach(), actions_uav[i], rewards_uav[i], next_obs_uav[i].detach(), done))
+                replay_buffers_uav[i].push(obs_uav[i], actions_uav[i], rewards_uav[i], next_obs_uav[i], done)
 
             # handover count
             if prev_satellite_id is not None and current_satellite_id is not None and prev_satellite_id != current_satellite_id :
@@ -193,7 +205,7 @@ def train(device=device):
                 actions = torch.tensor(actions_np, dtype= torch.long, device=device)
                 rewards = torch.tensor(rewards_np, dtype = torch.float32, device=device)
                 next_states = torch.tensor(next_states_np, dtype=torch.float32, device=device)
-                dones  = torch.tensor(dones_np, dtype=torch.bool, device=device)
+                dones  = torch.tensor(dones_np, dtype=torch.float32, device=device)
                 n_valids = torch.tensor(n_valids_np, dtype = torch.long, device=device)
 
                 q_values = Q_nets_HAP(states).gather(1, actions.unsqueeze(1)).squeeze(1)
@@ -208,7 +220,7 @@ def train(device=device):
                     q_next_all[~valid_mask] = neg_inf
 
                     max_next_q = q_next_all.max(dim=1).values
-                    target_q  = rewards + gamma * (1-dones) * max_next_q
+                    target_q  = rewards + gamma * (1 - dones) * max_next_q
 
                 loss = nn.SmoothL1Loss()(q_values, target_q)
                 optimizers_hap.zero_grad()
@@ -216,13 +228,13 @@ def train(device=device):
                 optimizers_hap.step()
 
             for target_param, param in zip(target_Q_nets_HAP.parameters(), Q_nets_HAP.parameters()):
-                target_param.copy_(tau * param.data + (1.0-tau) * target_param.data)
+                target_param.data.copy_(tau * param.data + (1.0-tau) * target_param.data)
                 
         episode_return_uav.append(total_rewards_uav.clone().cpu().numpy())
         episode_return_hap.append(total_rewards_hap.clone().cpu().numpy())
         scheduler.step()
 
-        if (episode+1) % 500 ==0:
+        if (episode+1) % save_interval ==0:
             avg_reward_uav = torch.mean(total_rewards_uav).item()
             avg_loss_uav = torch.mean(total_loss_uav/ loss_counts_uav +1e-9).item()
             avg_reward_hap = torch.mean(total_rewards_hap).item()
@@ -335,8 +347,8 @@ if __name__ == "__main__":
     episode_return_hap, episode_return_uav = train()
     
     # Vẽ biểu đồ cho UAV
-    plot_training_rewards(episode_return_uav, window_size=50, agent_type='uav')
+    plot_training_rewards(episode_return_uav, window_size=window_smooth, agent_type='uav')
     
     # Vẽ biểu đồ cho HAP
-    plot_training_rewards(episode_return_hap, window_size=50, agent_type='hap')
+    plot_training_rewards(episode_return_hap, window_size=window_smooth, agent_type='hap')
     
