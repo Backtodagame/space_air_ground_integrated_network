@@ -1,7 +1,12 @@
 # from network_models.Parameters import *
 import torch
 import torch.nn.functional as F
-from Parameters import * 
+
+if  __name__ == "__main__":
+    from Parameters import * 
+else:
+    from network_models.Parameters import *
+
 
 def torch_get_full_cloud(clwc_range=[0.5, 7.5], device="cuda"):
     # 1. Tạo ma trận ngẫu nhiên siêu nhỏ: 6 ô dọc x 8 ô ngang
@@ -47,10 +52,7 @@ def get_cloudmap_t(t, cloud_map,device="cuda"):
 
 
 if __name__ == "__main__":
-    #  cloud_map = torch_get_full_cloud()
-    #  print(cloud_map.shape)
-    #  cloud_map = torch.cat((cloud_map, cloud_map),1)
-    #  print(cloud_map.shape)
 
-     cloud = get_full_cloud_torch_optimized()
-     print(cloud.mean())
+
+    cloud = torch_get_full_cloud()
+    print(cloud.mean())
