@@ -1,30 +1,23 @@
-from network_models.Parameters import *
+# from network_models.Parameters import *
 import torch
 import torch.nn.functional as F
+from Parameters import * 
 
-
-
-def torch_get_full_cloud(clwc_range=[0.5,7.5],device ="cuda"):
-    """
-    Build cloud map
+def torch_get_full_cloud(clwc_range=[0.5, 7.5], device="cuda"):
+    # 1. Tạo ma trận ngẫu nhiên siêu nhỏ: 6 ô dọc x 8 ô ngang
+    small_noise = torch.rand((1, 1, 6, 8), device=device)
     
-    Agrs:
-        None
+    # 2. Phóng to lên (1600x6400) bằng bicubic -> Mây tự mượt, không bị lốm đốm
+    cloud = F.interpolate(small_noise, size=(1600, 6400), mode='bicubic', align_corners=False)
     
-    Returns:
-        cloud map with size (area, area*4))
-    """
-    cloud_map = torch.empty(
-        size=(n_cells, n_cells*4), dtype=torch.float32, device=device
-        ).uniform_(0.5,7.5)
-    cloud_map = F.interpolate(
-        cloud_map.unsqueeze(0).unsqueeze(0),
-        size = (map_maximum_xy_axis, map_maximum_xy_axis*4),
-        mode="bicubic")
+    # 3. Mũ 2 để đè các vùng mây mờ xuống -> Tạo thung lũng trời quang rộng lớn
+    cloud = cloud ** 2
     
+    # 4. Đưa về thang giá trị [0.5 -> 7.5]
+    cloud_map = clwc_range[0] + cloud * (clwc_range[1] - clwc_range[0])
     cloud_map = torch.clamp(cloud_map, min=clwc_range[0], max=clwc_range[1])
-    return cloud_map
 
+    return cloud_map 
 
 
 def get_cloudmap_t(t, cloud_map,device="cuda"):
@@ -54,5 +47,10 @@ def get_cloudmap_t(t, cloud_map,device="cuda"):
 
 
 if __name__ == "__main__":
-     cloud_map = torch_get_full_cloud()
-     print(cloud_map.mean())
+    #  cloud_map = torch_get_full_cloud()
+    #  print(cloud_map.shape)
+    #  cloud_map = torch.cat((cloud_map, cloud_map),1)
+    #  print(cloud_map.shape)
+
+     cloud = get_full_cloud_torch_optimized()
+     print(cloud.mean())

@@ -19,7 +19,7 @@ from network_models.Parameters import *
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-DEBUG = True  # Đổi thành False khi bạn muốn chạy huấn luyện thật (2000 episodes)
+DEBUG = False  # Đổi thành False khi bạn muốn chạy huấn luyện thật (2000 episodes)
 
 # --- THIẾT LẬP THAM SỐ ĐỘNG ---
 if DEBUG:
@@ -44,8 +44,8 @@ exploration_time = 1/6
 epsilon_decay  = (epsilon_start - epsilon_min) / (exploration_time * n_episodes * n_steps)  
 learning_rate = 1e-3
 
-data = satellite_model.load_data(r"E:\NCKH\Mobility_Aware_SAGIN\Mobility-aware-for-SAGIN\Channel_Modeling\satellite\satellite.npy")
-# data = satellite_model.load_data("/kaggle/input/datasets/trisleevawnminh/satellite-npy/satellite.npy")
+# data = satellite_model.load_data(r"E:\NCKH\Mobility_Aware_SAGIN\Mobility-aware-for-SAGIN\Channel_Modeling\satellite\satellite.npy")
+data = satellite_model.load_data("/kaggle/input/datasets/trisleevawnminh/satellite-npy/satellite.npy")
 
 def train(device=device):
 
@@ -80,8 +80,7 @@ def train(device=device):
         uav_pos = torch.randint(0,map_maximum_xy_axis, (n_uavs, 3),dtype=torch.float32, device=device )
         uav_pos[:,2] = uav_z
         total_rewards_uav = torch.zeros(n_uavs)
-        total_loss_uav    = torch.zeros(n_uavs)
-        loss_counts_uav   = torch.zeros(n_uavs)
+
 
         alpha, beta = None, None
         sat_per_episode = satellite_model.get_random_300(
@@ -104,7 +103,7 @@ def train(device=device):
             epsilon = max(epsilon_min, epsilon_start - total_step * epsilon_decay)
 
             obs_hap, top_list, feasible = hap.build_observation_hap(
-                sat_per_episode[0],C_FSO_UAV_before /(1.4e10), prev_satellite_id)
+                sat_per_episode[t],C_FSO_UAV_before /(1.4e10), prev_satellite_id)
            
             obs_hap = torch.tensor(obs_hap, dtype=torch.float32, device=device)
            
@@ -189,7 +188,7 @@ def train(device=device):
                     loss.backward()
                     torch.nn.utils.clip_grad_value_(Q_nets_UAV[i].parameters(), clip_value=1.0)
                     optimizers_uav[i].step()      
-
+                    
                     target_state_dict = target_Q_nets_UAV[i].state_dict()
                     policy_state_dict = Q_nets_UAV[i].state_dict()
 
@@ -236,7 +235,6 @@ def train(device=device):
 
         if (episode+1) % save_interval ==0:
             avg_reward_uav = torch.mean(total_rewards_uav).item()
-            avg_loss_uav = torch.mean(total_loss_uav/ loss_counts_uav +1e-9).item()
             avg_reward_hap = torch.mean(total_rewards_hap).item()
             
             print(
@@ -244,8 +242,7 @@ def train(device=device):
                 f"Epsilon: {epsilon:.3f}\n"  
                 f"UAV |"
                 f"Total Reward: {total_rewards_uav} |"    
-                f"Avg Reward: {avg_reward_uav:.2f} | "
-                f"Avg Loss: {avg_loss_uav:.4f}\n"
+                f"Avg Reward: {avg_reward_uav:.2f} | \n"
                 f"HAP |"
                 f"Total Reward: {total_rewards_hap} |"    
                 f"Avg Reward: {avg_reward_hap:.2f}\n"
