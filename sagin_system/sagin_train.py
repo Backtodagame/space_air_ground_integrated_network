@@ -38,7 +38,7 @@ STEP  = 20
 batch_size = 64
 gamma = 0.99 # discounted factor
 epsilon_start = 1.0
-epsilon_min = 0.05
+epsilon_min = 0.005
 n_steps_test=1000
 exploration_time = 1/6 
 epsilon_decay  = (epsilon_start - epsilon_min) / (exploration_time * n_episodes * n_steps)  
@@ -108,7 +108,7 @@ def train(device=device):
             obs_hap = torch.tensor(obs_hap, dtype=torch.float32, device=device)
            
             action_idx, current_satellite_id, _ = hap.select_action_topk(
-                top_list=top_list, Q_nets=Q_nets_HAP, obs=obs_hap, epsilon=epsilon)
+                top_list=top_list, Q_nets=Q_nets_HAP, obs=obs_hap,prev_selected_sat=prev_satellite_id , epsilon=epsilon)
 
             if action_idx is None or action_idx < 0 or action_idx >=len(top_list):
                 sat_name, elev, vt, slant, c_fso = None, 0, 0, 0, 0

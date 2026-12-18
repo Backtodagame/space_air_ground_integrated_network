@@ -37,7 +37,7 @@ def get_cloudmap_t(t, cloud_map,device="cuda"):
         region_t ((area, area)): cloud map at time step t 
         cell_clwc_t ((n_cells, n_cells)): clwc value calculated in cells  
     """
-    shift = int(10 * t)
+    shift = int(4 * t)
     region_t = cloud_map[0,0,:,shift:shift+map_maximum_xy_axis]
     region_t_4D = region_t.unsqueeze(0).unsqueeze(0)
 

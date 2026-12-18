@@ -145,54 +145,50 @@ def build_observation_hap( results_per_step, cfso_uav_list, prev_sat_id=None, to
     return obs, top_list, feasible
 
 
-
-def select_action_topk(top_list, Q_nets, obs, prev_selected_sat=None, epsilon=0.1):
-    """
-    Chọn vệ tinh từ top_list dựa trên Q-value hoặc epsilon-greedy.
-    - Action 0 luôn tương ứng với prev_selected_sat (nếu có).
-    - Trả về: action_idx, selected_sat_name, keep_idx
-
-    Returns:
-        action_idx: a number which represents the index of the choosen satellite
-        selected_sat_name: name of choosen satellite
-        keep_idx : 1 if the name of the choosen satellite is not changed 
-    """
-
-    check = False
-    if top_list[0] != (prev_selected_sat, 0, 0.0, 0, 0.0):
-         check = True
+def select_action_topk(top_list, Q_net, obs, prev_selected_sat=None, epsilon=0.1):
     n_valid = len(top_list)
     if n_valid == 0:
         return None, None, 0
 
+    # kiểm tra prev có thực sự tồn tại trong top_list hay không
+    prev_valid = False
+    if prev_selected_sat is not None:
+        prev_valid = any(s[0] == prev_selected_sat for s in top_list)
+
+    # convert obs sang tensor
     if isinstance(obs, np.ndarray):
-        obs = torch.tensor(obs, dtype=torch.float32)
-
-    obs = obs.to(next(Q_nets.parameters()).device)
-
-    if np.random.rand() < epsilon: # Random 
-        # --- epsilon random ---
-        if(prev_selected_sat is not None and check == True):            # có prev → cho phép random cả 0..n_valid-1
-            action_idx = np.random.randint(n_valid)
-        else:
-            # không có prev → random từ 1..n_valid-1
-            if n_valid > 1:
-                action_idx = np.random.randint(1, n_valid)
-            else:
-                action_idx = 0  # fallback: chỉ có 1 vệ tinh
+        obs_t = torch.tensor(obs, dtype=torch.float32, device=next(Q_net.parameters()).device)
     else:
-        # --- Greedy ---
-        q_values = Q_nets(obs.unsqueeze(0)).squeeze(0)  # (N_actions,)
-        if(prev_selected_sat is not None and check == True):
-            q_values = q_values[:n_valid]
-            action_idx = torch.argmax(q_values).item()
-        else:
-            q_values = q_values[1:n_valid]
-            action_idx = torch.argmax(q_values).item() + 1
+        obs_t = obs.to(next(Q_net.parameters()).device)
 
-    # print(action_idx)
+    with torch.no_grad():
+        q_full = Q_net(obs_t.unsqueeze(0)).squeeze(0).cpu().numpy()
+
+    action_space_size = q_full.shape[0]
+    n_consider = min(action_space_size, n_valid)
+
+    # --- Exploration ---
+    if np.random.rand() < epsilon:
+        if prev_valid:
+            action_idx = int(np.random.randint(0, n_consider))
+        else:
+            if n_consider > 1:
+                action_idx = int(np.random.randint(1, n_consider))  # bỏ index 0 nếu prev k có
+            else:
+                action_idx = 0  # chỉ còn 1 lựa chọn
+        selected_sat_name = top_list[action_idx][0]
+        keep_flag = 1 if (prev_selected_sat is not None and selected_sat_name == prev_selected_sat) else 0
+        return action_idx, selected_sat_name, keep_flag
+
+    # --- Exploitation ---
+    q_masked = np.full_like(q_full, -np.inf, dtype=float)
+    q_masked[:n_consider] = q_full[:n_consider]
+    if not prev_valid:
+        q_masked[0] = -np.inf  # loại bỏ padding ở index 0
+
+    action_idx = int(np.argmax(q_masked))
     selected_sat_name = top_list[action_idx][0]
-    keep_idx = 1 if prev_selected_sat is not None and selected_sat_name == prev_selected_sat else 0
-        # Keep_idx =1 means that we choose the old satellite
-    return action_idx, selected_sat_name, keep_idx
+    keep_flag = 1 if (prev_selected_sat is not None and selected_sat_name == prev_selected_sat) else 0
+    return action_idx, selected_sat_name, keep_flag
+
 
