@@ -28,7 +28,7 @@ if DEBUG:
     save_interval = 2      # In log và lưu model mỗi 2 tập
     window_smooth = 2      # Cửa sổ làm mượt biểu đồ nhỏ lại
 else:
-    n_episodes = 2001      # Huấn luyện toàn thời gian
+    n_episodes = 1000      # Huấn luyện toàn thời gian
     n_steps = 300
     save_interval = 500    # In log và lưu model mỗi 500 tập
     window_smooth = 50
@@ -74,11 +74,11 @@ def train(device=device):
     episode_return_hap = []
 
     for episode in trange(n_episodes):
-        cloud_map = cloud_model.torch_get_full_cloud() # tensor ([1600, 12800])
+        cloud_map = cloud_model.torch_get_cloud_imitate() # tensor ([1600, 12800])
         user_pos = user_model.simulate_user_mobility(n_users,n_steps+1)
         
         uav_pos = torch.randint(0,map_maximum_xy_axis, (n_uavs, 3),dtype=torch.float32, device=device )
-        uav_pos[:,2] = uav_z
+        uav_pos[:,2] = uav_z 
         total_rewards_uav = torch.zeros(n_uavs)
 
 
@@ -108,7 +108,7 @@ def train(device=device):
             obs_hap = torch.tensor(obs_hap, dtype=torch.float32, device=device)
            
             action_idx, current_satellite_id, _ = hap.select_action_topk(
-                top_list=top_list, Q_nets=Q_nets_HAP, obs=obs_hap,prev_selected_sat=prev_satellite_id , epsilon=epsilon)
+                top_list=top_list, Q_net=Q_nets_HAP, obs=obs_hap,prev_selected_sat=prev_satellite_id , epsilon=epsilon)
 
             if action_idx is None or action_idx < 0 or action_idx >=len(top_list):
                 sat_name, elev, vt, slant, c_fso = None, 0, 0, 0, 0

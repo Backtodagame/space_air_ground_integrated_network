@@ -54,14 +54,14 @@ class ReplayMemory_HAP:
         return idx, np.stack(states), np.array(actions), np.array(rewards), np.stack(next_states), np.array(dones), np.array(n_valids)
 
 
-def hap_reward(B_A_t, U_sum, keep_idx, v_A_t):
+# def hap_reward(B_A_t, U_sum, keep_idx, v_A_t):
 
-    if B_A_t < U_sum :
-        return -20
-    elif keep_idx !=1:
-        return -40 
-    else :
-        return (1/10) * v_A_t + 1e-9*B_A_t
+#     if B_A_t < U_sum :
+#         return -20
+#     elif keep_idx !=1:
+#         return -40 
+#     else :
+#         return (1/10) * v_A_t + 1e-9*B_A_t
 
 def hap_reward_2(B_A_T, U_sum, action_idx, v_A_t, feasible):
     if action_idx !=0:

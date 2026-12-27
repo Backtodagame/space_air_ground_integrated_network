@@ -24,6 +24,36 @@ def torch_get_full_cloud(clwc_range=[0.5, 7.5], device="cuda"):
 
     return cloud_map 
 
+def torch_get_cloud_imitate(cloud_size = 6, clwc_range = [0.5, 7.5], device ="cuda"):
+    n_cloud = 5
+    MIN_POINTS = 4
+    full_cloud = torch.ones((cloud_size, cloud_size * n_cloud), device=device) * MIN_POINTS
+
+    centers = torch.rand(n_cloud, device=device) * cloud_size
+
+    for i, center in enumerate(centers):
+        # 225 điểm mây quanh mỗi tâm
+        points = torch.randn((225, 2), device=device) * 1.5 + center
+
+        points[:, 1] += i * cloud_size
+
+        # Clip các điểm ra ngoài vùng [0, width]
+        points[:, 0] = torch.clamp(points[:, 0], 0, cloud_size - 1)
+        points[:, 1] = torch.clamp(points[:, 1], 0, cloud_size * n_cloud - 1)
+
+        # Chuyển về int index để cập nhật full_cloud
+        x = points[:, 0].long()
+        y = points[:, 1].long()
+
+        full_cloud.index_put_((x, y), torch.ones_like(x, dtype=full_cloud.dtype), accumulate=True)
+
+    full_cloud = clwc_range[1] * MIN_POINTS / full_cloud
+    # Giả sử cloud_map là tensor có shape (H, W)
+    cloud_map = full_cloud.unsqueeze(0).unsqueeze(0)  # thêm batch & channel -> (1, 1, H, W)
+    # Interpolate
+    upscaled_cloud = F.interpolate(cloud_map, size=(1600, 7500), mode='nearest')
+
+    return upscaled_cloud
 
 def get_cloudmap_t(t, cloud_map,device="cuda"):
     """
@@ -54,5 +84,7 @@ def get_cloudmap_t(t, cloud_map,device="cuda"):
 if __name__ == "__main__":
 
 
-    cloud = torch_get_full_cloud()
-    print(cloud.mean())
+    cloud1 = torch_get_full_cloud()
+    cloud2 = torch_get_cloud_imitate() 
+    print(cloud1.shape)
+    print(cloud2.shape)
